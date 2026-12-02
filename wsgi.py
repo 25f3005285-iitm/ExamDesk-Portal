@@ -1,3 +1,3 @@
-"""Production WSGI entry point for Gunicorn and compatible servers."""
+"""Generic production WSGI entry point for compatible WSGI servers."""
 
-from run import app
+from run import app as application

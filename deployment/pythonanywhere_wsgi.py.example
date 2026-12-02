@@ -1,0 +1,28 @@
+"""Copy this into PythonAnywhere's Web-tab WSGI configuration file.
+
+Replace YOUR_PYTHONANYWHERE_USERNAME only. Do not put secrets in this file;
+store them in /home/YOUR_PYTHONANYWHERE_USERNAME/ExamDesk-Portal/.env instead.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+PROJECT_HOME = Path("/home/YOUR_PYTHONANYWHERE_USERNAME/ExamDesk-Portal")
+
+if str(PROJECT_HOME) not in sys.path:
+    sys.path.insert(0, str(PROJECT_HOME))
+
+# Load credentials before importing the application. This .env file is ignored
+# by Git and remains on the persistent PythonAnywhere home filesystem.
+load_dotenv(PROJECT_HOME / ".env")
+os.environ.setdefault("APP_ENV", "production")
+os.environ.setdefault(
+    "DATABASE_URL",
+    f"sqlite:///{PROJECT_HOME / 'instance' / 'examdesk.db'}",
+)
+
+from run import app as application  # noqa: E402

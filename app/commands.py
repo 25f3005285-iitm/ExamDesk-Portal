@@ -21,6 +21,11 @@ def register_commands(app):
     @with_appcontext
     def init_admin(name, email, password, department):
         """Create the first admin account securely from the command line."""
+        if User.query.filter_by(role="admin").first():
+            raise click.ClickException(
+                "An administrator account already exists. Use that account or reset its password; "
+                "init-admin will not create a duplicate administrator."
+            )
         if User.query.filter_by(email=email.strip().lower()).first():
             raise click.ClickException("An account with that email already exists.")
         user = User(full_name=name.strip(), email=email.strip().lower(), role="admin", contact_number="Not set", department=department, account_status="active")

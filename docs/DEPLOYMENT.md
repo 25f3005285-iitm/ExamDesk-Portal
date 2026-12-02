@@ -1,45 +1,85 @@
 # Production deployment
 
-This project is prepared for deployment but is **not deployed by this repository**. Keep the repository private if it contains project-specific material, and do not store credentials in Git.
+This repository is prepared for deployment but is **not deployed automatically**. Keep the GitHub repository private and never commit `.env`, the SQLite database, SMTP credentials, or administrator passwords.
 
-## Required production environment variables
+## PythonAnywhere manual Flask deployment
 
-Set these in the deployment provider's secret/environment settings, not in a committed file:
+These instructions use the repository at `https://github.com/AkshiRama/ExamDesk-Portal` and a project directory named `ExamDesk-Portal`. Replace `YOUR_PYTHONANYWHERE_USERNAME` wherever it appears. PythonAnywhere's Web tab uses its own WSGI file; do not attempt to run `flask run`, Gunicorn, or the Flask development server as the website process.
+
+### 1. Clone and install from a Bash console
+
+In a PythonAnywhere Bash console, choose a Python version that is both available on your account and selected later for the Web app. Use exactly the same version for the virtual environment and Web-tab app.
+
+```bash
+cd ~
+git clone https://github.com/AkshiRama/ExamDesk-Portal.git
+cd ~/ExamDesk-Portal
+python3.12 -m venv ~/.virtualenvs/examdesk-portal-venv
+source ~/.virtualenvs/examdesk-portal-venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+mkdir -p ~/ExamDesk-Portal/instance
+chmod 700 ~/ExamDesk-Portal/instance
+```
+
+If Python 3.12 is not offered by your PythonAnywhere account, substitute an available supported version consistently in both places. The listed dependencies are compatible with PythonAnywhere's Linux virtualenv workflow; the conditional Gunicorn dependency is harmless but is not used by the standard manual-Web-tab WSGI setup.
+
+### 2. Create the production environment file
+
+Create `~/ExamDesk-Portal/.env` on PythonAnywhere; it is ignored by Git. Generate a secret in the Bash console, then paste it into the file with a private editor such as `nano`:
+
+```bash
+source ~/.virtualenvs/examdesk-portal-venv/bin/activate
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+nano ~/ExamDesk-Portal/.env
+chmod 600 ~/ExamDesk-Portal/.env
+```
+
+The file must contain your own generated secret, not the example below:
 
 ```text
 APP_ENV=production
-SECRET_KEY=<a long, unique random value>
-DATABASE_URL=sqlite:////var/lib/examdesk/examdesk.db
+SECRET_KEY=PASTE_A_LONG_RANDOM_VALUE_HERE
+DATABASE_URL=sqlite:////home/YOUR_PYTHONANYWHERE_USERNAME/ExamDesk-Portal/instance/examdesk.db
 APPLICATION_TIMEZONE=Asia/Kolkata
-PORT=8000
 ```
 
-`APP_ENV=production` disables Flask debug mode, enables secure session cookies, and refuses to start if `SECRET_KEY` has not been supplied.
+The database path is a persistent file in your PythonAnywhere home directory, never `/tmp`. Do not copy the local database unless you deliberately want its local data in production. If you do need to migrate it later, stop the web app first, transfer the file privately, set restrictive permissions, and back it up before replacing any production database.
 
-SMTP remains optional. If configured, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM` in the provider’s secret store. The portal still works with only in-app notifications when SMTP is absent.
-
-## SQLite persistence requirement
-
-SQLite is a file database. An ephemeral deployment filesystem will discard records on restart or redeploy. Mount a persistent, writable volume and point `DATABASE_URL` at a database file on that volume, such as `/var/lib/examdesk/examdesk.db` above.
-
-Use a single Gunicorn worker with SQLite, as in the supplied `Procfile`; multiple independent worker processes can contend for SQLite writes. For a multi-worker production service, migrate to a server database only after confirming that it is permitted by your project requirements.
-
-## Deploy on a Linux WSGI host
+### 3. Initialize safely
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-mkdir -p /var/lib/examdesk
-export APP_ENV=production
-export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-export DATABASE_URL="sqlite:////var/lib/examdesk/examdesk.db"
+cd ~/ExamDesk-Portal
+source ~/.virtualenvs/examdesk-portal-venv/bin/activate
 flask --app run init-db
 flask --app run init-admin
-gunicorn --workers 1 --threads 4 --bind 0.0.0.0:8000 wsgi:app
 ```
 
-`init-db` is idempotent: it calls `create_all()` and does not delete existing records. Run `init-admin` only when no administrator exists; its password prompt is hidden and credentials are not written to source control.
+`init-db` is idempotent: it calls `create_all()` and never deletes rows. Run `init-admin` only when no administrator exists. It now refuses to create another administrator if one already exists, and its password prompt is hidden.
 
-Terminate TLS at the deployment platform or reverse proxy and serve the app over HTTPS. Do not expose the Flask development server to the internet.
+### 4. Configure the PythonAnywhere Web app
+
+1. Open the **Web** tab, choose **Add a new web app**, then choose **Manual Configuration**.
+2. Select the same Python version used in the virtual environment.
+3. Set **Source code** and **Working directory** to `/home/YOUR_PYTHONANYWHERE_USERNAME/ExamDesk-Portal`.
+4. Set **Virtualenv** to `/home/YOUR_PYTHONANYWHERE_USERNAME/.virtualenvs/examdesk-portal-venv`.
+5. Open the WSGI configuration file linked on the Web tab (normally under `/var/www/`). Replace its contents with the contents of `deployment/pythonanywhere_wsgi.py.example`, changing only `YOUR_PYTHONANYWHERE_USERNAME`.
+6. Under **Static files**, add this mapping:
+
+   | URL | Directory |
+   | --- | --- |
+   | `/static/` | `/home/YOUR_PYTHONANYWHERE_USERNAME/ExamDesk-Portal/app/static` |
+
+7. Click **Reload** on the Web tab.
+
+Flask templates remain in `app/templates` and are loaded by the installed `app` package. The static mapping serves the existing `url_for('static', ...)` paths; test it after reload at `/static/css/app.css`.
+
+### 5. Verify and troubleshoot
+
+After a reload, visit the site and sign in. If it fails, check the Error log link on the Web tab; do not paste `.env` values into support forums or a GitHub issue. Common checks are: the WSGI project path, the selected virtualenv, the Python version, the static mapping, and the absolute SQLite URL.
+
+For updates, pull the reviewed commit in a Bash console, reactivate the virtualenv, reinstall requirements if they changed, run `flask --app run init-db`, and click **Reload**. Do not run `init-admin` on an existing deployment.
+
+## Generic Linux WSGI hosts
+
+For non-PythonAnywhere Linux hosts, the included [Procfile](../Procfile) uses one Gunicorn worker because SQLite permits limited concurrent writes. Use a persistent volume, set `APP_ENV=production` and a unique `SECRET_KEY`, then run `flask --app run init-db` before starting the WSGI service.

@@ -3,6 +3,7 @@ import os
 
 from flask import Flask, render_template
 from dotenv import load_dotenv
+from sqlalchemy.engine import make_url
 
 from config import Config, DEVELOPMENT_SECRET_KEY
 from .extensions import csrf, db, login_manager
@@ -16,6 +17,7 @@ def create_app(config_object=Config):
     if app.config["APP_ENV"] == "production" and app.config["SECRET_KEY"] == DEVELOPMENT_SECRET_KEY:
         raise RuntimeError("SECRET_KEY must be set to a unique value when APP_ENV=production.")
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+    _ensure_sqlite_parent_directory(app.config["SQLALCHEMY_DATABASE_URI"])
 
     db.init_app(app)
     login_manager.init_app(app)
@@ -60,3 +62,11 @@ def _apply_environment_overrides(app):
     for key, value in values.items():
         if value:
             app.config[key] = value
+
+
+def _ensure_sqlite_parent_directory(database_uri):
+    """Create a configured SQLite parent directory without touching its database file."""
+    url = make_url(database_uri)
+    if url.get_backend_name() != "sqlite" or not url.database or url.database == ":memory:":
+        return
+    Path(url.database).expanduser().parent.mkdir(parents=True, exist_ok=True)

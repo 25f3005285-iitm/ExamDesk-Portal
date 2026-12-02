@@ -41,7 +41,7 @@ The tests exercise registration, pending examiner approval state, role protectio
 
 ## Production deployment
 
-The repository includes a Gunicorn-compatible [Procfile](Procfile), [wsgi.py](wsgi.py), environment-driven production settings, and an idempotent `init-db` command. SQLite must live on a persistent volume in production; never use an ephemeral filesystem for examination records. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deploying.
+The repository includes a Gunicorn-compatible [Procfile](Procfile), generic [wsgi.py](wsgi.py), a PythonAnywhere WSGI template, environment-driven production settings, and an idempotent `init-db` command. SQLite must live on a persistent filesystem in production; never use an ephemeral filesystem for examination records. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deploying.
 
 ## Typical use flow
 

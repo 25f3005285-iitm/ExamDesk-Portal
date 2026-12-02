@@ -1,6 +1,8 @@
 from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
 
 import pytest
+from flask import url_for
 
 from app import create_app
 from app.extensions import db
@@ -87,6 +89,42 @@ def test_all_templates_compile(app):
     with app.app_context():
         for template_name in app.jinja_env.list_templates():
             app.jinja_env.get_template(template_name)
+
+
+def test_static_and_template_paths_are_available(app):
+    assert (Path(app.static_folder) / "css" / "app.css").is_file()
+    assert (Path(app.root_path) / app.template_folder / "student" / "examinations.html").is_file()
+    with app.test_request_context():
+        assert url_for("static", filename="css/app.css") == "/static/css/app.css"
+
+
+def test_external_sqlite_parent_directory_is_initialized_safely(tmp_path):
+    database_path = tmp_path / "persistent-data" / "examdesk.db"
+
+    class PersistentSqliteConfig(TestConfig):
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{database_path.as_posix()}"
+
+    persistent_app = create_app(PersistentSqliteConfig)
+    with persistent_app.app_context():
+        assert database_path.exists()
+        db.drop_all()
+        db.session.remove()
+
+
+def test_init_admin_refuses_duplicate_administrator(app):
+    with app.app_context():
+        add_user("admin", "existing-admin@example.com")
+        db.session.commit()
+
+    result = app.test_cli_runner().invoke(
+        args=["init-admin"],
+        input="Ignored User\nignored@example.com\nPassword123!\nPassword123!\n",
+    )
+
+    assert result.exit_code != 0
+    assert "will not create a duplicate administrator" in result.output
+    with app.app_context():
+        assert User.query.filter_by(role="admin").count() == 1
 
 
 def test_roles_course_and_access_controls(client, app):
